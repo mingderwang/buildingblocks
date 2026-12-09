@@ -58,3 +58,18 @@ The only `tui`/`tui/agent` importer. Binds `counterBlock.toLines` to a
 `runApp` view and exposes `agentServer({ name: "counter", allow })`.
 Run under Node 24+; the headless `createTestApp` round-trip is sketched in
 its comments, not in the `bun test` gate.
+
+## `src/blocks/term.ts` — terminal I/O as block input
+
+- `TermStream` — `"stdin" | "stdout" | "stderr"`.
+- `TermChunk` — `{ stream, data, atMs }`: one raw slice of a stream.
+- `TermBlock<S>` — a `BlockDef` plus `sources` (which streams `ingest`
+  accepts) and a pure `ingest(state, chunk)` reducer.
+- `isTermBlock(block)` — narrows a registry entry to a term block.
+- `createLineBuffer(name, { capacity?, sources? })` — ready-made block
+  keeping the last N lines per stream plus live partials, rendered as
+  `[out]/[err]/[in]` prefixed lines.
+- Cast bridges in `src/replay/termcast.ts`: `chunkToEvent` / `eventToChunk`
+  (stdin ↔ `"i"`, stdout/stderr ↔ `"o"`). `examples/termcast.ts` runs its
+  recorder and player through a line buffer, so the banner counts and the
+  end-of-play summary come from block state, not ad-hoc counters.

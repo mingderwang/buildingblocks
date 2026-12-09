@@ -16,6 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import type { TermChunk, TermStream } from "../blocks/term.ts";
 
 export type TermEventType = "o" | "i";
 
@@ -161,6 +162,28 @@ export interface StatusQuery {
   readonly status?: RecordingStatus;
   readonly stale: boolean;
 }
+
+/** stdin chunks become "i" events; stdout/stderr both become "o" events. */
+export const termStreamToEventType = (stream: TermStream): TermEventType =>
+  stream === "stdin" ? "i" : "o";
+
+export const chunkToEvent = (
+  chunk: TermChunk,
+  startMs: number,
+): TermEvent => ({
+  atSec: (chunk.atMs - startMs) / 1000,
+  type: termStreamToEventType(chunk.stream),
+  data: chunk.data,
+});
+
+export const eventToChunk = (
+  event: TermEvent,
+  startMs: number,
+): TermChunk => ({
+  stream: event.type === "i" ? "stdin" : "stdout",
+  data: event.data,
+  atMs: startMs + event.atSec * 1000,
+});
 
 /** Ground truth that no title overwrite can fake; cleans up dead locks. */
 export const queryStatus = async (

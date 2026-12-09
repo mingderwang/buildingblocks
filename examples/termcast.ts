@@ -15,6 +15,10 @@
  * node-pty's native fork fails under the Bun runtime (posix_spawnp).
  * Playback of scripted casts also works under Bun.
  *
+ * This example is a real SDK consumer: every chunk flows through a
+ * `TermBlock` line buffer (`src/blocks/term.ts`), and the banner counts
+ * plus the end-of-play summary are read from block state.
+ *
  * Keys: Ctrl+C goes to the child (interrupt the running command as usual).
  * Ctrl+Q ends the recording (child is terminated, cast file is written).
  * Any key stops playback.
@@ -22,6 +26,12 @@
 import { access, constants, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import {
+  createLineBuffer,
+  TermStream,
+  type TermChunk,
+} from "../src/blocks/term.ts";
+import {
+  chunkToEvent,
   defaultRecordPath,
   isStopKey,
   listCasts,
@@ -80,7 +90,7 @@ const record = async (
     },
   ) => Pty;
   try {
-    const mod = (await import("node-pty")) as {
+    const mod = (await import("node-pty")) as unknown as {
       spawn: typeof spawnPty;
     };
     spawnPty = mod.spawn;
@@ -113,9 +123,23 @@ const record = async (
   const path = outPath ?? defaultRecordPath();
   const startMs = Date.now();
   const events: TermEvent[] = [];
-  const atSec = (): number => (Date.now() - startMs) / 1000;
+  // The SDK block mirroring this session: every chunk flows through it,
+  // so agents can inspect the stream as block state, not raw bytes.
+  const monitor = createLineBuffer(`${basename(path)}-monitor`);
+  let termState = monitor.initialState;
+  const counts = (): string => {
+    let out = 0;
+    let err = 0;
+    let input = 0;
+    for (const line of termState.lines) {
+      if (line.stream === TermStream.Stdout) out += 1;
+      else if (line.stream === TermStream.Stderr) err += 1;
+      else input += 1;
+    }
+    return `${out} out / ${err} err / ${input} in`;
+  };
   const banner = (): void => {
-    setBanner(`● recording ${basename(path)} — Ctrl+Q stops`);
+    setBanner(`● recording ${basename(path)} — ${counts()} — Ctrl+Q stops`);
   };
   await writeStatusFile({
     pid: process.pid,
@@ -180,7 +204,13 @@ const record = async (
 
   pty.onData((data: string) => {
     process.stdout.write(data);
-    events.push({ atSec: atSec(), type: "o", data });
+    const chunk: TermChunk = {
+      stream: TermStream.Stdout,
+      data,
+      atMs: Date.now(),
+    };
+    termState = monitor.ingest(termState, chunk);
+    events.push(chunkToEvent(chunk, startMs));
   });
   pty.onExit(() => {
     void finish(0);
@@ -197,10 +227,16 @@ const record = async (
       return;
     }
     const text = chunk.toString("utf8");
-    events.push({ atSec: atSec(), type: "i", data: text });
+    const termChunk: TermChunk = {
+      stream: TermStream.Stdin,
+      data: text,
+      atMs: Date.now(),
+    };
+    termState = monitor.ingest(termState, termChunk);
+    events.push(chunkToEvent(termChunk, startMs));
     pty.write(text);
   });
-  setBanner(`● recording ${basename(path)} — Ctrl+Q stops`);
+  banner();
   process.stdout.write(
     `recording ${command} -> ${path} (Ctrl+Q stops, Ctrl+C goes to the shell)\n`,
   );
@@ -230,8 +266,16 @@ const play = async (
     return;
   }
   const cast = parseTermCast(raw);
+  const total = cast.events.filter((e) => e.type === "o").length;
+  // Mirror the replay through an SDK block so agents can inspect progress
+  // as block state, exactly like a live recording.
+  const monitor = createLineBuffer(`${basename(path)}-replay`);
+  let termState = monitor.initialState;
+  let played = 0;
   const banner = (): void => {
-    setBanner(`▶ playing ${basename(path)} — any key stops`);
+    setBanner(
+      `▶ playing ${basename(path)} — ${played}/${total} — any key stops`,
+    );
   };
   banner();
   const bannerTimer = setInterval(banner, TITLE_REFRESH_MS);
@@ -245,14 +289,28 @@ const play = async (
       stopped = true;
     });
   }
-  await playTermCast(cast, { speed, shouldStop: () => stopped });
+  await playTermCast(cast, {
+    speed,
+    shouldStop: () => stopped,
+    write: (data) => {
+      played += 1;
+      termState = monitor.ingest(termState, {
+        stream: TermStream.Stdout,
+        data,
+        atMs: Date.now(),
+      });
+      process.stdout.write(data);
+    },
+  });
   clearInterval(bannerTimer);
   if (process.stdin.isTTY === true) {
     process.stdin.setRawMode(false);
     process.stdin.pause();
   }
   setBanner(`■ played ${basename(path)}`);
-  process.stdout.write("\n[end of cast]\n");
+  process.stdout.write(
+    `\n[end of cast — mirrored ${termState.lines.length} lines]\n`,
+  );
 };
 
 const status = async (): Promise<void> => {

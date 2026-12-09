@@ -1,5 +1,7 @@
 export type { BlockDef, BlockStep, AllowPolicy, AgentVisibility } from "./blocks/types.ts";
 export { AgentVisibility as AgentVisibilityValue } from "./blocks/types.ts";
+export { TermStream as TermStreamValue, createLineBuffer, isTermBlock } from "./blocks/term.ts";
+export type { LineBufferState, TermBlock, TermChunk, TermLine, TermStream } from "./blocks/term.ts";
 export { createRegistry, DuplicateBlockError, UnknownBlockError } from "./blocks/registry.ts";
 export type { BlockRegistry } from "./blocks/registry.ts";
 export { redactLines, allowStep, mcpAddCommand, agentNameFor, AgentDeniedError } from "./agents/wrap.ts";
