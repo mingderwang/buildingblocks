@@ -1,0 +1,19 @@
+{
+  "name": "buildingblocks",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Agent-first building-block SDK: deterministic blocks that can be composed, inspected, and deployed as agent-addressable units.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "effect": "^3",
+    "tui": "^0.4.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  }
+}
