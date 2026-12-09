@@ -1,12 +1,14 @@
 {
   "name": "buildingblocks",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Agent-first building-block SDK: deterministic blocks that can be composed, inspected, and deployed as agent-addressable units.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "build": "tsc",
+    "docs": "typedoc --out dist/tsdoc --entryPoints src/index.ts --tsconfig tsconfig.json --name \"buildingblocks SDK\" --readme README.md",
+    "docs:deploy": "bun run docs && vercel deploy dist/tsdoc --yes --prod --name buildingblocks-tsdoc",
     "record": "node examples/termcast.ts record",
     "play": "node examples/termcast.ts play",
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/*/spawn-helper 2>/dev/null || true"
@@ -18,6 +20,7 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "typedoc": "^0.28.20",
     "typescript": "^5"
   }
 }

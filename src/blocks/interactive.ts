@@ -10,16 +10,20 @@
  */
 import type { BlockDef } from "./types.ts";
 
+/** A single key/input event consumed by an interactive block reducer. */
 export interface BlockInput {
   /** Key name: printable char, "enter", "backspace", "tab", "escape",
    *  "up" | "down" | "left" | "right", "ctrl+c", "ctrl+q". */
   readonly key: string;
 }
 
+/** A block with a pure reducer for interactive input (key -> next state). */
 export interface InteractiveBlock<S> extends BlockDef<S> {
+  /** Pure reducer: folds one input into the next state. */
   readonly reduce: (state: S, input: BlockInput) => S;
 }
 
+/** Type guard for blocks that implement the `InteractiveBlock` reducer contract. */
 export const isInteractiveBlock = <S>(
   block: BlockDef<S>,
 ): block is InteractiveBlock<S> => {

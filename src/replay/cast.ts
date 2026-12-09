@@ -12,11 +12,13 @@ import { dirname } from "node:path";
 import { createLineBuffer, type TermChunk } from "../blocks/term.ts";
 import type { BlockDef } from "../blocks/types.ts";
 
+/** A rendered frame in a v2 cast. */
 export interface CastFrame {
   readonly atMs: number;
   readonly lines: readonly string[];
 }
 
+/** Frame-based cast file (v2), inspired by asciicast but line-oriented. */
 export interface CastFile {
   readonly version: 2;
   readonly width: number;
@@ -25,6 +27,7 @@ export interface CastFile {
   readonly frames: readonly CastFrame[];
 }
 
+/** One scripted state update used by `recordCast`. */
 export interface CastStep<S> {
   readonly atMs: number;
   readonly update: (state: S) => S;
@@ -88,9 +91,11 @@ export const framesFromChunks = (
   return { version: 2, width, height, title, frames };
 };
 
+/** Serializes a v2 frame cast to JSON. */
 export const serializeCast = (cast: CastFile): string =>
   JSON.stringify(cast, null, 2);
 
+/** Parses and validates a v2 frame cast JSON string. */
 export const parseCast = (json: string): CastFile => {
   const parsed: unknown = JSON.parse(json);
   if (
@@ -104,6 +109,7 @@ export const parseCast = (json: string): CastFile => {
   return parsed as CastFile;
 };
 
+/** Writes a v2 frame cast to disk (creates parent directories). */
 export const writeCastFile = async (
   path: string,
   cast: CastFile,
@@ -112,6 +118,7 @@ export const writeCastFile = async (
   await writeFile(path, serializeCast(cast), "utf8");
 };
 
+/** Reads and parses a v2 frame cast from disk. */
 export const readCastFile = async (path: string): Promise<CastFile> =>
   parseCast(await readFile(path, "utf8"));
 

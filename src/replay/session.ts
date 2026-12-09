@@ -10,24 +10,30 @@
  */
 import type { BlockInput, InteractiveBlock } from "../blocks/interactive.ts";
 
+/** A recorded input event with timing relative to session start. */
 export interface RecordedInput {
   readonly atMs: number;
   readonly input: BlockInput;
 }
 
+/** A rendered frame captured during drive or replay. */
 export interface SessionFrame<S> {
   readonly atMs: number;
   readonly state: S;
   readonly lines: readonly string[];
 }
 
+/** Result of driving a session to completion. */
 export interface SessionResult<S> {
   readonly finalState: S;
   readonly inputs: readonly RecordedInput[];
 }
 
+/** Options for `driveSession`. */
 export interface DriveOptions<S> {
+  /** Called after each reduced input with the rendered frame. */
   readonly onFrame?: (frame: SessionFrame<S>) => void;
+  /** Start timestamp (ms) used for relative frame timing. Defaults to `Date.now()`. */
   readonly startMs?: number;
 }
 
@@ -55,6 +61,7 @@ export const replaySession = <S>(
   inputs: readonly BlockInput[],
 ): S => inputs.reduce((state, input) => block.reduce(state, input), block.initialState);
 
+/** Determinism check result from replaying a recorded action log. */
 export interface ReplayVerdict<S> {
   readonly ok: boolean;
   readonly finalState: S;
@@ -75,6 +82,7 @@ export const verifyReplay = <S>(
   };
 };
 
+/** Serialized action-log cast for interactive block sessions (v1). */
 export interface ActionCastFile {
   readonly version: 1;
   readonly block: string;
@@ -82,9 +90,11 @@ export interface ActionCastFile {
   readonly inputs: readonly RecordedInput[];
 }
 
+/** Serializes an action cast to JSON. */
 export const serializeActionCast = (cast: ActionCastFile): string =>
   JSON.stringify(cast, null, 2);
 
+/** Parses and validates a v1 action cast JSON string. */
 export const parseActionCast = (json: string): ActionCastFile => {
   const parsed: unknown = JSON.parse(json);
   if (

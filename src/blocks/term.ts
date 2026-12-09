@@ -8,26 +8,32 @@
  */
 import type { BlockDef } from "./types.ts";
 
+/** Terminal stdio stream identifiers. */
 export const TermStream = {
   Stdin: "stdin",
   Stdout: "stdout",
   Stderr: "stderr",
 } as const;
 
+/** Union of supported terminal stream identifiers. */
 export type TermStream = (typeof TermStream)[keyof typeof TermStream];
 
+/** A timestamped stdio chunk fed into a term block reducer. */
 export interface TermChunk {
   readonly stream: TermStream;
   readonly data: string;
   readonly atMs: number;
 }
 
+/** A block that can ingest terminal stdio chunks as input. */
 export interface TermBlock<S> extends BlockDef<S> {
   /** Which streams `ingest` accepts; chunks from others pass through. */
   readonly sources: readonly TermStream[];
+  /** Pure reducer: folds one stdio chunk into the next block state. */
   readonly ingest: (state: S, chunk: TermChunk) => S;
 }
 
+/** Type guard for blocks that implement the `TermBlock` ingest contract. */
 export const isTermBlock = <S>(
   block: BlockDef<S>,
 ): block is TermBlock<S> => {
@@ -38,6 +44,7 @@ export const isTermBlock = <S>(
   );
 };
 
+/** A completed terminal line captured from a specific stream. */
 export interface TermLine {
   readonly stream: TermStream;
   readonly text: string;
@@ -61,6 +68,7 @@ export const visibleText = (text: string): string => {
     : clean;
 };
 
+/** State for `createLineBuffer`: completed lines plus in-progress partials. */
 export interface LineBufferState {
   readonly lines: readonly TermLine[];
   readonly partial: Partial<Record<TermStream, string>>;
@@ -73,12 +81,18 @@ const shortStream = (stream: TermStream): string =>
       ? "out"
       : "err";
 
+/** Options for `createLineBuffer`. */
 export interface LineBufferOptions {
+  /** Max number of completed lines to retain (default: 200). */
   readonly capacity?: number;
+  /** Streams to ingest/render (default: stdout, stderr, stdin). */
   readonly sources?: readonly TermStream[];
 }
 
-/** Keeps the last N complete lines across the given streams, plus live partials. */
+/**
+ * Creates a term block that buffers the last N complete lines per stream.
+ * Useful as a generic reducer/view for arbitrary stdio sessions.
+ */
 export const createLineBuffer = (
   name: string,
   opts?: LineBufferOptions,

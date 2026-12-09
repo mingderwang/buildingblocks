@@ -1,12 +1,16 @@
 import { Effect, Schema } from "effect";
 import { AgentVisibility, type AllowPolicy, type BlockDef, type BlockStep } from "../blocks/types.ts";
 
+/** Raised when an agent action is blocked by an allow/deny policy. */
 export class AgentDeniedError extends Schema.TaggedError<AgentDeniedError>()(
   "AgentDeniedError",
   { ref: Schema.String, reason: Schema.String },
 ) {}
 
-/** Agent-safe lines: secret redacts, hidden omits. */
+/**
+ * Renders agent-safe lines for a block state.
+ * Hidden blocks return no lines; secret blocks return redacted placeholders.
+ */
 export const redactLines = <S>(
   block: Pick<BlockDef<S>, "toLines" | "visibility">,
   state: S,
@@ -18,6 +22,7 @@ export const redactLines = <S>(
   return lines;
 };
 
+/** Validates a block step against an allow/deny policy. */
 export const allowStep = (
   policy: AllowPolicy,
   step: BlockStep,
@@ -31,8 +36,9 @@ export const allowStep = (
   return Effect.void;
 };
 
-/** MCP registration command for a deployed agent binary. Pure string builder. */
+/** Builds an `fx mcp add` command for a deployed agent binary. Pure string builder. */
 export const mcpAddCommand = (appName: string, bin: string): string =>
   `fx mcp add ${appName} -- ${bin} mcp`;
 
+/** Returns the agent/MCP name for a block (currently the block name). */
 export const agentNameFor = <S>(block: BlockDef<S>): string => block.name;
