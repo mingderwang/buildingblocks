@@ -1,0 +1,8 @@
+{
+  "$comment": "Nearest tsconfig for scriptc entry points (examples/*.ts). scriptc type-checks the whole program — including tui's shipped sources — with these flags, and tui is not clean under noUncheckedIndexedAccess / exactOptionalPropertyTypes (175 baseline errors). Repo tsc (root tsconfig) still checks these files strictly; strictNullChecks stays on because scriptc requires it (SC0002 otherwise).",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false
+  }
+}

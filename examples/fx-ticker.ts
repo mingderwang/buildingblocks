@@ -11,7 +11,6 @@
  * Requires: `fx` CLI installed (`curl -fsSL https://fx.sh/setup.sh | bash`).
  */
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { runApp, text, type Frame } from "tui";
 import { agentServer } from "tui/agent";
 import type { BlockDef } from "../src/blocks/types.ts";
@@ -64,19 +63,45 @@ const view = (frame: Frame): void => {
   });
 };
 
-/** fx --json shape is not pinned here: take known text fields, else raw text. */
+interface FxJsonAnswer {
+  readonly content?: unknown;
+  readonly text?: unknown;
+  readonly result?: unknown;
+  readonly output?: unknown;
+  readonly message?: unknown;
+}
+
+const firstNonEmpty = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const single = value.trim();
+  return single === "" ? undefined : single;
+};
+
+/** fx --json shape is not pinned here: take known text fields, else raw text.
+ * Static property reads (not computed keys on the raw parse result) keep
+ * this function out of scriptc's dynamic tier (SC6101). */
 const extractText = (stdout: string): string => {
   const trimmed = stdout.trim();
   if (trimmed === "") return "(empty answer)";
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    if (typeof parsed === "string") {
-      const single = parsed.trim();
-      if (single !== "") return single;
-    } else if (typeof parsed === "object" && parsed !== null) {
-      for (const key of ["content", "text", "result", "output", "message"]) {
-        const value = (parsed as Record<string, unknown>)[key];
-        if (typeof value === "string" && value.trim() !== "") return value;
+    const single = firstNonEmpty(parsed);
+    if (single !== undefined) return single;
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
+      const answer = parsed as FxJsonAnswer;
+      for (const candidate of [
+        answer.content,
+        answer.text,
+        answer.result,
+        answer.output,
+        answer.message,
+      ]) {
+        const text = firstNonEmpty(candidate);
+        if (text !== undefined) return text;
       }
     }
   } catch {
@@ -85,34 +110,37 @@ const extractText = (stdout: string): string => {
   return trimmed;
 };
 
-const execFileAsync = promisify(execFile);
-
-/** One poll: skip when the previous fx call is still running, redraw always. */
+/** One poll: skip when the previous fx call is still running, redraw always.
+ * Callback form (not promisified): scriptc has no lowering for the
+ * promisified execFile `.then` (SC2020), while the callback form compiles. */
 const poll = (redraw: () => void): void => {
   if (state.pending) return;
   state = { ...state, pending: true, error: "" };
   redraw();
-  execFileAsync("fx", ["ask", "--json", state.prompt], {
-    timeout: FX_TIMEOUT_MS,
-  })
-    .then(({ stdout }) => {
-      state = {
-        ...state,
-        pending: false,
-        answer: extractText(String(stdout)),
-        updatedAt: new Date().toISOString(),
-        polls: state.polls + 1,
-      };
-    })
-    .catch((cause: unknown) => {
-      state = {
-        ...state,
-        pending: false,
-        error: cause instanceof Error ? cause.message : String(cause),
-        polls: state.polls + 1,
-      };
-    })
-    .finally(() => redraw());
+  execFile(
+    "fx",
+    ["ask", "--json", state.prompt],
+    { timeout: FX_TIMEOUT_MS },
+    (error, stdout) => {
+      if (error !== null) {
+        state = {
+          ...state,
+          pending: false,
+          error: error.message,
+          polls: state.polls + 1,
+        };
+      } else {
+        state = {
+          ...state,
+          pending: false,
+          answer: extractText(String(stdout)),
+          updatedAt: new Date().toISOString(),
+          polls: state.polls + 1,
+        };
+      }
+      redraw();
+    },
+  );
 };
 
 if (import.meta.main) {
