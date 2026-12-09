@@ -1,0 +1,292 @@
+/**
+ * Advanced record/playback: capture ANY stdin/stdout session, not scripts.
+ *
+ *   bun examples/termcast.ts record [outPath] [-- command args...]
+ *   bun examples/termcast.ts play [castPath] [speed]
+ *
+ * No args: record spawns your `$SHELL` on a pseudo-terminal into a
+ * timestamped file under `dist/casts/`; play replays the newest file in
+ * `dist/casts/`. Needs the `node-pty` dependency (`bun add node-pty`):
+ * a pty gives the child a real tty, so the shell behaves fully
+ * interactively and the recorder only taps the byte stream (bypass,
+ * never inline blocking).
+ *
+ * Run record/play under plain `node` (`bun run record`), NOT `bun`:
+ * node-pty's native fork fails under the Bun runtime (posix_spawnp).
+ * Playback of scripted casts also works under Bun.
+ *
+ * Keys: Ctrl+C goes to the child (interrupt the running command as usual).
+ * Ctrl+Q ends the recording (child is terminated, cast file is written).
+ * Any key stops playback.
+ */
+import { access, constants, mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname } from "node:path";
+import {
+  defaultRecordPath,
+  isStopKey,
+  listCasts,
+  parseTermCast,
+  playTermCast,
+  serializeTermCast,
+  type TermCast,
+  type TermEvent,
+  clearStatusFile,
+  queryStatus,
+  safeTitle,
+  writeStatusFile,
+} from "../src/replay/termcast.ts";
+
+/** Re-emit cadence: repairs titles overwritten by shells or apps. */
+const TITLE_REFRESH_MS = 5000;
+
+/** Out-of-band status banner: sets the terminal title without touching screen content. */
+const setBanner = (text: string): void => {
+  process.stdout.write(`\u001b]2;${safeTitle(text)}\u0007`);
+};
+
+const usage = (): void => {
+  process.stderr.write(
+    "usage:\n  termcast.ts record [outPath] [-- command args...]\n  termcast.ts play [castPath] [speed]\n  termcast.ts status\n",
+  );
+  process.exitCode = 2;
+};
+
+interface Pty {
+  readonly onData: (cb: (data: string) => void) => void;
+  readonly onExit: (cb: () => void) => void;
+  readonly write: (data: string) => void;
+  readonly resize: (cols: number, rows: number) => void;
+  readonly kill: () => void;
+}
+
+const record = async (
+  outPath: string | undefined,
+  cmd: readonly string[],
+): Promise<void> => {
+  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) {
+    process.stderr.write("record needs an interactive terminal\n");
+    process.exitCode = 2;
+    return;
+  }
+  let spawnPty: (
+    file: string,
+    args: readonly string[],
+    opts: {
+      name: string;
+      cols: number;
+      rows: number;
+      cwd: string;
+      env: Record<string, string | undefined>;
+    },
+  ) => Pty;
+  try {
+    const mod = (await import("node-pty")) as {
+      spawn: typeof spawnPty;
+    };
+    spawnPty = mod.spawn;
+  } catch {
+    process.stderr.write("record needs the node-pty package: bun add node-pty\n");
+    process.exitCode = 2;
+    return;
+  }
+  const shell = process.env["SHELL"];
+  const [command, ...args] =
+    cmd.length > 0
+      ? cmd
+      : [shell !== undefined && shell !== "" ? shell : "/bin/bash"];
+  if (command === undefined || command === "") {
+    process.stderr.write("no command to run\n");
+    process.exitCode = 2;
+    return;
+  }
+  if (command.includes("/")) {
+    try {
+      await access(command, constants.X_OK);
+    } catch {
+      process.stderr.write(
+        `cannot start "${command}": not found or not executable\n`,
+      );
+      process.exitCode = 2;
+      return;
+    }
+  }
+  const path = outPath ?? defaultRecordPath();
+  const startMs = Date.now();
+  const events: TermEvent[] = [];
+  const atSec = (): number => (Date.now() - startMs) / 1000;
+  const banner = (): void => {
+    setBanner(`● recording ${basename(path)} — Ctrl+Q stops`);
+  };
+  await writeStatusFile({
+    pid: process.pid,
+    path,
+    startedAt: new Date(startMs).toISOString(),
+    command,
+  });
+  banner();
+  const bannerTimer = setInterval(banner, TITLE_REFRESH_MS);
+  bannerTimer.unref();
+
+  let pty: Pty;
+  try {
+    pty = spawnPty(command, args, {
+      name: process.env["TERM"] ?? "xterm-256color",
+      cols: process.stdout.columns ?? 80,
+      rows: process.stdout.rows ?? 24,
+      cwd: process.cwd(),
+      env: process.env,
+    });
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    process.stderr.write(`cannot start "${command}": ${reason}\n`);
+    process.exitCode = 2;
+    return;
+  }
+
+  let finished = false;
+  const finish = async (code: number): Promise<void> => {
+    if (finished) return;
+    finished = true;
+    try {
+      pty.kill();
+    } catch {
+      // Already gone — nothing to stop.
+    }
+    process.stdin.setRawMode(false);
+    process.stdin.pause();
+    const cast: TermCast = {
+      header: {
+        version: 2,
+        width: process.stdout.columns ?? 80,
+        height: process.stdout.rows ?? 24,
+        timestamp: Math.floor(startMs / 1000),
+        title: `termcast ${command}`,
+        env: {
+          SHELL: process.env["SHELL"] ?? "",
+          TERM: process.env["TERM"] ?? "",
+        },
+      },
+      events,
+    };
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, serializeTermCast(cast), "utf8");
+    await clearStatusFile();
+    clearInterval(bannerTimer);
+    setBanner(`■ recorded ${basename(path)}`);
+    process.stdout.write(`\nrecorded ${events.length} events -> ${path}\n`);
+    process.stdout.write(String.fromCharCode(7));
+    process.exitCode = code;
+  };
+
+  pty.onData((data: string) => {
+    process.stdout.write(data);
+    events.push({ atSec: atSec(), type: "o", data });
+  });
+  pty.onExit(() => {
+    void finish(0);
+  });
+  process.stdout.on("resize", () => {
+    pty.resize(process.stdout.columns ?? 80, process.stdout.rows ?? 24);
+  });
+
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  process.stdin.on("data", (chunk: Buffer) => {
+    if (isStopKey(chunk)) {
+      void finish(0);
+      return;
+    }
+    const text = chunk.toString("utf8");
+    events.push({ atSec: atSec(), type: "i", data: text });
+    pty.write(text);
+  });
+  setBanner(`● recording ${basename(path)} — Ctrl+Q stops`);
+  process.stdout.write(
+    `recording ${command} -> ${path} (Ctrl+Q stops, Ctrl+C goes to the shell)\n`,
+  );
+};
+
+const play = async (
+  castPath: string | undefined,
+  speed: number,
+): Promise<void> => {
+  let path = castPath;
+  if (path === undefined) {
+    const casts = await listCasts();
+    const newest = casts[0];
+    if (newest === undefined) {
+      process.stderr.write("no .cast files in dist/casts\n");
+      process.exitCode = 2;
+      return;
+    }
+    path = newest;
+  }
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch {
+    process.stderr.write(`cast not found: ${path}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const cast = parseTermCast(raw);
+  const banner = (): void => {
+    setBanner(`▶ playing ${basename(path)} — any key stops`);
+  };
+  banner();
+  const bannerTimer = setInterval(banner, TITLE_REFRESH_MS);
+  bannerTimer.unref();
+  process.stdout.write(`playing "${cast.header.title}" (any key stops)\n`);
+  let stopped = false;
+  if (process.stdin.isTTY === true) {
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on("data", () => {
+      stopped = true;
+    });
+  }
+  await playTermCast(cast, { speed, shouldStop: () => stopped });
+  clearInterval(bannerTimer);
+  if (process.stdin.isTTY === true) {
+    process.stdin.setRawMode(false);
+    process.stdin.pause();
+  }
+  setBanner(`■ played ${basename(path)}`);
+  process.stdout.write("\n[end of cast]\n");
+};
+
+const status = async (): Promise<void> => {
+  const query = await queryStatus();
+  if (query.active && query.status !== undefined) {
+    process.stdout.write(
+      `recording ${query.status.path} (pid ${query.status.pid}, since ${query.status.startedAt})\n`,
+    );
+  } else if (query.stale) {
+    process.stdout.write("no active recording (cleaned up a stale lock)\n");
+  } else {
+    process.stdout.write("idle — no recording in progress\n");
+  }
+};
+
+if (import.meta.main) {
+  const [mode, ...rest] = process.argv.slice(2);
+  if (mode === "record") {
+    const sep = rest.indexOf("--");
+    const cmd = sep === -1 ? [] : rest.slice(sep + 1);
+    const outPath = sep === -1 ? rest[0] : rest[0] === "--" ? undefined : rest[0];
+    await record(outPath, cmd);
+  } else if (mode === "play") {
+    const [castPath, speedArg] = rest;
+    const speed = speedArg === undefined ? 1 : Number(speedArg);
+    if (Number.isNaN(speed) || speed <= 0) {
+      process.stderr.write("speed must be a positive number\n");
+      process.exitCode = 2;
+    } else {
+      await play(castPath, speed);
+    }
+  } else if (mode === "status") {
+    await status();
+  } else {
+    usage();
+  }
+}

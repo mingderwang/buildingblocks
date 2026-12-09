@@ -4,3 +4,7 @@ dist/
 .env
 *.log
 .DS_Store
+
+# Cast recordings
+*.cast
+dist/casts/

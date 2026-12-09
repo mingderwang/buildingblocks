@@ -36,7 +36,7 @@ fx mcp add counter -- dist/apps/counter mcp
 src/blocks/   pure block types + registry (no tui import)
 src/agents/   allow/redact helpers + peer calling (Effect)
 src/deploy/   pure deploy-command builders
-examples/     the only tui-importing code (counter + fx-ticker demos)
+examples/     counter + fx-ticker need tui; recplay + termcast run on Bun alone
 tests/        bun test suite, no terminal needed
 ```
 

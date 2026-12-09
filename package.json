@@ -1,15 +1,19 @@
 {
   "name": "buildingblocks",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Agent-first building-block SDK: deterministic blocks that can be composed, inspected, and deployed as agent-addressable units.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "build": "tsc"
+    "build": "tsc",
+    "record": "node examples/termcast.ts record",
+    "play": "node examples/termcast.ts play",
+    "postinstall": "chmod +x node_modules/node-pty/prebuilds/*/spawn-helper 2>/dev/null || true"
   },
   "dependencies": {
     "effect": "^3",
+    "node-pty": "^1",
     "tui": "^0.4.1"
   },
   "devDependencies": {
