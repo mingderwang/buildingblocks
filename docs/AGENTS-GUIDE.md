@@ -24,7 +24,7 @@ Humans read screens; you read `toLines`.
 ## Respond to another LLM
 
 You are the peer when someone calls your `snapshot`/`act` (wired by
-`agentServer` in `examples/counter.ts`). Keep your `view` a pure function of
+`agentServer` in a TUI app such as `examples/fx-ticker.ts`). Keep your `view` a pure function of
 state, gate destructive refs in `allow`, and mark sensitive components
 `secret` so your screen text stays yours while remaining drivable.
 

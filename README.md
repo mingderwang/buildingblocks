@@ -17,17 +17,17 @@ bun run typecheck
 bun test
 ```
 
-Run the demo block (needs Node.js 24+):
+Run the demo block (Bun):
 
 ```bash
-node examples/counter.ts
+bun examples/cli.ts render --count 3
 ```
 
-Register the running demo so other LLMs can drive it:
+For a TUI/agent app (needs `tui` + Node 24+), see `examples/fx-ticker.ts`. Build/register it as:
 
 ```bash
-npx scriptc build examples/counter.ts -o dist/apps/counter
-fx mcp add counter -- dist/apps/counter mcp
+npx scriptc build examples/fx-ticker.ts -o dist/apps/fx-ticker
+fx mcp add fx-ticker -- dist/apps/fx-ticker mcp
 ```
 
 ## Layout

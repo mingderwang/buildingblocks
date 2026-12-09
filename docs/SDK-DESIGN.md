@@ -26,7 +26,7 @@ src/
   deploy/deploy.ts       # deploy command plan
   index.ts               # public exports
 examples/
-  counter.ts             # tui/agent block app (needs tui + Node 24+)
+  cli.ts                 # console block demo (Bun)
   fx-ticker.ts           # fx ask driving live TUI data (needs tui + Node 24+)
   recplay.ts             # scripted cast record/play (Bun alone)
   termcast.ts            # pty record/play/status (needs node-pty, run under node)

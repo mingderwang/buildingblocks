@@ -1,6 +1,6 @@
 {
   "name": "buildingblocks",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Agent-first building-block SDK: deterministic blocks that can be composed, inspected, and deployed as agent-addressable units.",
   "scripts": {
