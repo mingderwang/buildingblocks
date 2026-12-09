@@ -10,6 +10,7 @@
         "tui": "^0.4.1",
       },
       "devDependencies": {
+        "@scriptc/libnode-darwin-arm64": "0.5.2",
         "@types/bun": "latest",
         "scriptc": "^0.5.2",
         "typedoc": "^0.28.20",
@@ -33,6 +34,8 @@
     "@scriptc/cli-linux-x64-musl": ["@scriptc/cli-linux-x64-musl@0.5.2", "", { "dependencies": { "@scriptc/llvm-linux-x64-musl": "0.5.2", "@scriptc/runtime-linux-x64-musl": "0.5.2" }, "os": "linux", "cpu": "x64" }, "sha512-q8hjHrp5+o3EU18EIQAlCICSpb0AeUFpVwEc203FSzNLws3pF4RMO5VzrKzoS0SbGVg7dWeaq0RwiGa4+IRgoA=="],
 
     "@scriptc/cli-win32-x64-msvc": ["@scriptc/cli-win32-x64-msvc@0.5.2", "", { "dependencies": { "@scriptc/llvm-win32-x64-msvc": "0.5.2", "@scriptc/runtime-win32-x64-msvc": "0.5.2" }, "os": "win32", "cpu": "x64" }, "sha512-OB+7Bw8pgV1lSQNnFErbXdkv5ImkSKrmzs6o6vXHu41DoJm6eEt9585KGtFk9U9gyWPFOEiYd2i3PHkXrIsMYQ=="],
+
+    "@scriptc/libnode-darwin-arm64": ["@scriptc/libnode-darwin-arm64@0.5.2", "", { "os": "darwin", "cpu": "arm64" }, "sha512-/s2RWfswGd4JHL0w4ksyZgI9Q4LUQrFIdAPzXHOeel+typRcy12ggMjGGsvJjk9tR+50nvb24JfMfyutHAd5cQ=="],
 
     "@scriptc/llvm-darwin-arm64": ["@scriptc/llvm-darwin-arm64@0.5.2", "", { "os": "darwin", "cpu": "arm64", "bin": { "scriptc-comptime": "bin/scriptc-comptime", "scriptc-llvm-codegen": "bin/scriptc-llvm-codegen" } }, "sha512-Iw8D5THVTIlunFZZrssd5TeilXZabrLX7FWswwRUNe/rlLfja4xBUxVH9NwWdceFt0lDoXR+rogCMlsTC3yPRA=="],
 

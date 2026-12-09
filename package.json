@@ -1,6 +1,6 @@
 {
   "name": "buildingblocks",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "Agent-first building-block SDK: deterministic blocks that can be composed, inspected, and deployed as agent-addressable units.",
   "scripts": {
@@ -19,6 +19,7 @@
     "tui": "^0.4.1"
   },
   "devDependencies": {
+    "@scriptc/libnode-darwin-arm64": "0.5.2",
     "@types/bun": "latest",
     "scriptc": "^0.5.2",
     "typedoc": "^0.28.20",
