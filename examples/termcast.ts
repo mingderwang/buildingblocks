@@ -33,9 +33,10 @@ import {
 import {
   chunkToEvent,
   defaultRecordPath,
+  isPlaybackStopKey,
   isStopKey,
   listCasts,
-  parseTermCast,
+  loadPlayableCast,
   playTermCast,
   serializeTermCast,
   type TermCast,
@@ -265,7 +266,25 @@ const play = async (
     process.exitCode = 2;
     return;
   }
-  const cast = parseTermCast(raw);
+  let loaded: { cast: TermCast; fromChunks: boolean };
+  try {
+    loaded = loadPlayableCast(raw);
+  } catch {
+    process.stderr.write(
+      `not a playable cast file (need v2 frames or v1 stdio chunks): ${path}\n`,
+    );
+    process.exitCode = 2;
+    return;
+  }
+  const cast = loaded.cast;
+  const { width, height } = cast.header;
+  const cols = process.stdout.columns ?? 80;
+  const rows = process.stdout.rows ?? 24;
+  if (width > 0 && (cols !== width || rows !== height)) {
+    process.stderr.write(
+      `note: terminal is ${cols}x${rows} but recording is ${width}x${height} — layout may differ\n`,
+    );
+  }
   const total = cast.events.filter((e) => e.type === "o").length;
   // Mirror the replay through an SDK block so agents can inspect progress
   // as block state, exactly like a live recording.
@@ -274,19 +293,23 @@ const play = async (
   let played = 0;
   const banner = (): void => {
     setBanner(
-      `▶ playing ${basename(path)} — ${played}/${total} — any key stops`,
+      `▶ playing ${basename(path)} — ${played}/${total} — key stops`,
     );
   };
   banner();
   const bannerTimer = setInterval(banner, TITLE_REFRESH_MS);
   bannerTimer.unref();
-  process.stdout.write(`playing "${cast.header.title}" (any key stops)\n`);
+  process.stdout.write(
+    `playing "${cast.header.title}" (a keypress stops it; terminal replies are ignored)\n`,
+  );
   let stopped = false;
   if (process.stdin.isTTY === true) {
     process.stdin.setRawMode(true);
     process.stdin.resume();
-    process.stdin.on("data", () => {
-      stopped = true;
+    // Terminal replies to replayed queries land on stdin too — only real
+    // keypresses stop the replay.
+    process.stdin.on("data", (chunk: Buffer) => {
+      if (isPlaybackStopKey(chunk)) stopped = true;
     });
   }
   await playTermCast(cast, {

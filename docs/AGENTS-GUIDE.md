@@ -35,6 +35,21 @@ state, gate destructive refs in `allow`, and mark sensitive components
 3. Run the entry under Node 24+, optionally compile with `scriptc`.
 4. Run the `mcpCommand` so other LLMs can `snapshot`/`act` you by name.
 
+## Record and replay yourself
+
+1. Make your app an `InteractiveBlock`: `toLines` plus a pure
+   `reduce(state, input)`. Recording then comes free — `driveSession`
+   folds key input into states and logs the timed actions.
+2. `play` re-folds your log and checks the final state. If it reports
+   MISMATCH, your reducer is not deterministic — fix the reducer, not
+   the log. Time, randomness, and I/O do not belong in `reduce` either.
+3. Feed terminal output through a `TermBlock` (`createLineBuffer`):
+   stdout/stderr/stdin become inspectable `[out]/[err]/[in]` lines
+   instead of opaque bytes.
+4. Recording status: the window title is a hint and anything can
+   overwrite it. Trust `termcast.ts status` (PID-verified lockfile),
+   not the title.
+
 ## Rules you must not break
 
 - Same state, same lines. Never put time, randomness, or I/O inside `toLines`.

@@ -43,6 +43,24 @@ export interface TermLine {
   readonly text: string;
 }
 
+/** Render budget per line: states keep raw bytes, screens do not. */
+export const MAX_LINE_GLYPHS = 160;
+
+const ANSI_PATTERN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\x5c)|\x1bP.*?\x1b\x5c|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\x5c-_]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/gs;
+
+/**
+ * Display form of a captured line: escape sequences and control bytes
+ * stripped, trailing whitespace trimmed, overlong lines truncated.
+ * Raw bytes stay in state/casts untouched — this only affects `toLines`.
+ */
+export const visibleText = (text: string): string => {
+  const clean = text.replace(ANSI_PATTERN, "").trimEnd();
+  const glyphs = Array.from(clean);
+  return glyphs.length > MAX_LINE_GLYPHS
+    ? `${glyphs.slice(0, MAX_LINE_GLYPHS - 1).join("")}…`
+    : clean;
+};
+
 export interface LineBufferState {
   readonly lines: readonly TermLine[];
   readonly partial: Partial<Record<TermStream, string>>;
@@ -97,11 +115,13 @@ export const createLineBuffer = (
     },
     toLines: (state) => {
       const done = state.lines.map(
-        (line) => `[${shortStream(line.stream)}] ${line.text}`,
+        (line) => `[${shortStream(line.stream)}] ${visibleText(line.text)}`,
       );
       const live = sources.flatMap((stream) => {
         const pending = state.partial[stream] ?? "";
-        return pending === "" ? [] : [`[${shortStream(stream)}] ${pending}…`];
+        return pending === ""
+          ? []
+          : [`[${shortStream(stream)}] ${visibleText(pending)}…`];
       });
       return [...done, ...live];
     },

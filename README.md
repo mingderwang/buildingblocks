@@ -33,11 +33,36 @@ fx mcp add counter -- dist/apps/counter mcp
 ## Layout
 
 ```text
-src/blocks/   pure block types + registry (no tui import)
+src/blocks/   BlockDef, registry, term + interactive block types (no tui import)
 src/agents/   allow/redact helpers + peer calling (Effect)
+src/replay/   cast formats, generic session recorder, status helpers
 src/deploy/   pure deploy-command builders
-examples/     counter + fx-ticker need tui; recplay + termcast + term-demo run on Bun alone
+examples/     counter + fx-ticker need tui + Node 24+; the rest run on Bun alone
 tests/        bun test suite, no terminal needed
+```
+
+## Recording
+
+Record any terminal session (needs `node-pty`, run under `node`):
+
+```bash
+bun run record
+bun run play
+bun examples/termcast.ts status
+```
+
+Record an interactive block app (generic recorder, needs a TTY):
+
+```bash
+bun examples/interactive.ts record
+bun examples/interactive.ts play
+```
+
+Try the scripted tours (no TTY needed):
+
+```bash
+bun examples/session-demo.ts
+bun examples/term-demo.ts
 ```
 
 ## Rules

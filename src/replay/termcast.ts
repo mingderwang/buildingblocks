@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import type { TermChunk, TermStream } from "../blocks/term.ts";
+import { parseStdioCast } from "./stdio.ts";
 
 export type TermEventType = "o" | "i";
 
@@ -46,6 +47,25 @@ export const CAST_DIR = "dist/casts";
 /** Strip control bytes so a title can be embedded in an OSC sequence safely. */
 export const safeTitle = (text: string): string =>
   text.replace(/[\u0000-\u001f\u007f]/g, "");
+
+const ESC_CODE = 27;
+const CTRL_C_CODE = 3;
+
+/**
+ * Playback stop classifier. Terminal replies to replayed queries (CPR,
+ * DA, XTGETTCAP/DCS, OSC color answers) all arrive on stdin starting
+ * with ESC — those must never stop playback. A lone ESC byte is treated
+ * as the Escape key; anything without ESC (or anything with Ctrl+C) is
+ * a real keypress.
+ */
+export const isPlaybackStopKey = (chunk: Buffer | string): boolean => {
+  const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+  const esc = String.fromCharCode(ESC_CODE);
+  if (text.includes(String.fromCharCode(CTRL_C_CODE))) return true;
+  if (text === esc) return true;
+  if (text.includes(esc)) return false;
+  return text.length > 0;
+};
 
 /** Default stop hotkey: Ctrl+Q (0x11) — arrives intact in raw mode. */
 export const STOP_KEY = "\x11";
@@ -184,6 +204,41 @@ export const eventToChunk = (
   data: event.data,
   atMs: startMs + event.atSec * 1000,
 });
+
+export interface LoadedCast {
+  readonly cast: TermCast;
+  /** True when the source was v1 stdio chunks rather than v2 frames. */
+  readonly fromChunks: boolean;
+}
+
+/**
+ * One loader for every player: v2 term casts as-is, v1 stdio casts as
+ * raw timed events (bytes and timing preserved — the faithful path).
+ * Throws when the input is neither.
+ */
+export const loadPlayableCast = (raw: string): LoadedCast => {
+  try {
+    return { cast: parseTermCast(raw), fromChunks: false };
+  } catch {
+    // Not v2 frames — try raw stdio chunks.
+  }
+  const stdio = parseStdioCast(raw);
+  const t0 = stdio.chunks[0]?.atMs ?? 0;
+  return {
+    cast: {
+      header: {
+        version: 2,
+        width: 0,
+        height: 0,
+        timestamp: 0,
+        title: stdio.title,
+        env: {},
+      },
+      events: stdio.chunks.map((chunk) => chunkToEvent(chunk, t0)),
+    },
+    fromChunks: true,
+  };
+};
 
 /** Ground truth that no title overwrite can fake; cleans up dead locks. */
 export const queryStatus = async (

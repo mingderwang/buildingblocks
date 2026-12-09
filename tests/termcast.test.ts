@@ -2,16 +2,18 @@ import { describe, expect, test } from "bun:test";
 import {
   clearStatusFile,
   defaultRecordPath,
+  isPlaybackStopKey,
   isPidAlive,
   isStopKey,
+  loadPlayableCast,
   queryStatus,
   readStatusFile,
   safeTitle,
+  serializeTermCast,
   writeStatusFile,
   parseTermCast,
   pickNewest,
   playTermCast,
-  serializeTermCast,
   STOP_KEY,
   type TermCast,
 } from "../src/replay/termcast.ts";
@@ -83,6 +85,69 @@ describe("termcast", () => {
       },
     });
     expect(written).toEqual(["hello\n", "world\n"]);
+  });
+
+  test("loadPlayableCast passes v2 through untouched", () => {
+    const raw = serializeTermCast({
+      header: {
+        version: 2,
+        width: 80,
+        height: 24,
+        timestamp: 1,
+        title: "t",
+        env: {},
+      },
+      events: [{ atSec: 0.5, type: "o", data: "hi" }],
+    });
+    const { cast, fromChunks } = loadPlayableCast(raw);
+    expect(fromChunks).toBe(false);
+    expect(cast.header.title).toBe("t");
+    expect(cast.events).toEqual([{ atSec: 0.5, type: "o", data: "hi" }]);
+  });
+
+  test("loadPlayableCast converts v1 chunks to raw timed events", () => {
+    const { cast, fromChunks } = loadPlayableCast(
+      JSON.stringify({
+        version: 1,
+        title: "v",
+        command: ["vim"],
+        chunks: [
+          { stream: "stdout", data: "a", atMs: 100 },
+          { stream: "stdin", data: "q", atMs: 250 },
+        ],
+        finalLines: [],
+      }),
+    );
+    expect(fromChunks).toBe(true);
+    expect(cast.events).toEqual([
+      { atSec: 0, type: "o", data: "a" },
+      { atSec: 0.15, type: "i", data: "q" },
+    ]);
+    expect(cast.header.width).toBe(0);
+  });
+
+  test("isPlaybackStopKey ignores terminal replies, stops on keys", () => {
+    const esc = String.fromCharCode(27);
+    const ctrlC = String.fromCharCode(3);
+    expect(isPlaybackStopKey(Buffer.from("a"))).toBe(true);
+    expect(isPlaybackStopKey(Buffer.from("q"))).toBe(true);
+    expect(isPlaybackStopKey(Buffer.from(ctrlC))).toBe(true);
+    expect(isPlaybackStopKey(Buffer.from(`x${ctrlC}`))).toBe(true);
+    expect(isPlaybackStopKey(Buffer.from(esc))).toBe(true);
+    expect(isPlaybackStopKey(Buffer.from(`${esc}[0;0R`))).toBe(false);
+    expect(isPlaybackStopKey(Buffer.from(`${esc}[?64;1;2c`))).toBe(false);
+    expect(
+      isPlaybackStopKey(Buffer.from(`${esc}P1+r6B75=323536${esc}\\`)),
+    ).toBe(false);
+    expect(isPlaybackStopKey(Buffer.from(`${esc}]11;rgb:0/0/0${esc}\\`))).toBe(
+      false,
+    );
+    expect(isPlaybackStopKey(Buffer.from(""))).toBe(false);
+  });
+
+  test("loadPlayableCast rejects everything else", () => {
+    expect(() => loadPlayableCast(`{"version":9}`)).toThrow();
+    expect(() => loadPlayableCast("garbage")).toThrow();
   });
 
   test("play honors shouldStop", async () => {

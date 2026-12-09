@@ -9,6 +9,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { createLineBuffer, type TermChunk } from "../blocks/term.ts";
 import type { BlockDef } from "../blocks/types.ts";
 
 export interface CastFrame {
@@ -46,11 +47,44 @@ export const recordCast = <S>(
     state = step.update(state);
     frames.push({ atMs: step.atMs, lines: block.toLines(state) });
   }
-  const width = Math.max(
+  const { width, height } = measureFrames(frames);
+  return { version: 2, width, height, title, frames };
+};
+
+const measureFrames = (
+  frames: readonly CastFrame[],
+): { width: number; height: number } => ({
+  width: Math.max(
     1,
     ...frames.flatMap((f) => f.lines.map((l) => [...l].length)),
+  ),
+  height: Math.max(1, ...frames.map((f) => f.lines.length)),
+});
+
+/**
+ * Render raw stdio chunks (v1 format) into frames by re-folding them
+ * through a line buffer — the same reducer recording used, so playback
+ * shows exactly what the session produced. Lets frame players play
+ * stdio casts with no per-app code.
+ */
+export const framesFromChunks = (
+  title: string,
+  chunks: readonly TermChunk[],
+  capacity?: number,
+): CastFile => {
+  const block = createLineBuffer(
+    title,
+    capacity === undefined ? {} : { capacity },
   );
-  const height = Math.max(1, ...frames.map((f) => f.lines.length));
+  let state = block.initialState;
+  const frames: CastFrame[] = [
+    { atMs: 0, lines: block.toLines(state) },
+  ];
+  for (const chunk of chunks) {
+    state = block.ingest(state, chunk);
+    frames.push({ atMs: chunk.atMs, lines: block.toLines(state) });
+  }
+  const { width, height } = measureFrames(frames);
   return { version: 2, width, height, title, frames };
 };
 

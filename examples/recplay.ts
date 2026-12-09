@@ -8,13 +8,18 @@
  * Playback reprints frames on the recorded schedule until the last frame;
  * Ctrl+C stops it anytime.
  */
+import { readFile } from "node:fs/promises";
 import type { BlockDef } from "../src/blocks/types.ts";
 import {
+  framesFromChunks,
   playCast,
-  readCastFile,
   recordCast,
   writeCastFile,
+  type CastFile,
 } from "../src/replay/cast.ts";
+import { loadPlayableCast } from "../src/replay/termcast.ts";
+import { parseStdioCast } from "../src/replay/stdio.ts";
+import { visibleText } from "../src/blocks/term.ts";
 
 interface CounterState {
   readonly count: number;
@@ -42,8 +47,63 @@ const record = async (outPath: string): Promise<void> => {
   process.stdout.write(`recorded ${cast.frames.length} frames -> ${outPath}\n`);
 };
 
+/** Accept v2 frame casts and v1 stdio-chunk casts interchangeably. */
+const loadCast = async (
+  castPath: string,
+): Promise<{ cast: CastFile; fromChunks: boolean } | undefined> => {
+  let raw: string;
+  try {
+    raw = await readFile(castPath, "utf8");
+  } catch {
+    return undefined;
+  }
+  try {
+    const { cast, fromChunks } = loadPlayableCast(raw);
+    if (!fromChunks) {
+      // v2 term cast: one sanitized frame per output event.
+      const frames = cast.events
+        .filter((e) => e.type === "o")
+        .map((e) => ({
+          atMs: e.atSec * 1000,
+          lines: e.data.split("\n").map(visibleText),
+        }));
+      const width = Math.max(
+        1,
+        ...frames.flatMap((f) => f.lines.map((l) => [...l].length)),
+      );
+      return {
+        cast: {
+          version: 2 as const,
+          width,
+          height: Math.max(1, ...frames.map((f) => f.lines.length)),
+          title: cast.header.title,
+          frames,
+        },
+        fromChunks,
+      };
+    }
+    const stdio = parseStdioCast(raw);
+    return { cast: framesFromChunks(stdio.title, stdio.chunks), fromChunks };
+  } catch {
+    return undefined;
+  }
+};
+
 const play = async (castPath: string, speed: number): Promise<void> => {
-  const cast = await readCastFile(castPath);
+  const loaded = await loadCast(castPath);
+  if (loaded === undefined) {
+    process.stderr.write(
+      `not a playable cast file (need v2 frames or v1 stdio chunks): ${castPath}\n`,
+    );
+    process.exitCode = 2;
+    return;
+  }
+  if (loaded.fromChunks) {
+    process.stderr.write(
+      `note: line-rendered view — for terminal-faithful replay run: termcast play ${castPath}\n`,
+    );
+  }
+  const { cast } = loaded;
   process.stdout.write(`playing "${cast.title}" at ${speed}x (Ctrl+C stops)\n`);
   await playCast(cast, { speed });
 };

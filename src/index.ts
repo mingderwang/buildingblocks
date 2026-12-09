@@ -1,7 +1,15 @@
 export type { BlockDef, BlockStep, AllowPolicy, AgentVisibility } from "./blocks/types.ts";
 export { AgentVisibility as AgentVisibilityValue } from "./blocks/types.ts";
-export { TermStream as TermStreamValue, createLineBuffer, isTermBlock } from "./blocks/term.ts";
+export { TermStream as TermStreamValue, createLineBuffer, isTermBlock, visibleText, MAX_LINE_GLYPHS } from "./blocks/term.ts";
 export type { LineBufferState, TermBlock, TermChunk, TermLine, TermStream } from "./blocks/term.ts";
+export { isInteractiveBlock, decodeKeys } from "./blocks/interactive.ts";
+export type { BlockInput, InteractiveBlock } from "./blocks/interactive.ts";
+export { driveSession, replaySession, verifyReplay, serializeActionCast, parseActionCast, renderActionFrames } from "./replay/session.ts";
+export type { RecordedInput, SessionFrame, SessionResult, DriveOptions, ReplayVerdict, ActionCastFile } from "./replay/session.ts";
+export { serializeStdioCast, parseStdioCast } from "./replay/stdio.ts";
+export type { StdioCast } from "./replay/stdio.ts";
+export { loadPlayableCast, isPlaybackStopKey } from "./replay/termcast.ts";
+export type { LoadedCast } from "./replay/termcast.ts";
 export { createRegistry, DuplicateBlockError, UnknownBlockError } from "./blocks/registry.ts";
 export type { BlockRegistry } from "./blocks/registry.ts";
 export { redactLines, allowStep, mcpAddCommand, agentNameFor, AgentDeniedError } from "./agents/wrap.ts";
