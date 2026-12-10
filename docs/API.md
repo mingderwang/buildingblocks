@@ -24,17 +24,17 @@ const counter: BlockDef<{ count: number }> = {
 
 - `createRegistry()` — isolated in-memory store; callers own one, the lib
   keeps no global singleton.
-- `register(block)` — `Effect<void, DuplicateBlockError>`; duplicate `name`
-  fails typed, it never overwrites.
-- `get(name)` — `Effect<BlockDef<unknown>, UnknownBlockError>`.
+- `register(block)` — `Promise<void>`; duplicate `name` throws
+  DuplicateBlockError, it never overwrites.
+- `get(name)` — `Promise<BlockDef<unknown>>`; throws UnknownBlockError.
 - `list()` — sorted names. `clear()` — empties the store (tests).
 
 ## `src/agents/wrap.ts`
 
 - `redactLines(block, state)` — `hidden` returns `[]`, `secret` returns
   `"[redacted]"` per line, otherwise the real lines.
-- `allowStep(policy, step)` — `Effect<void, AgentDeniedError>`; `denyRefs`
-  wins, then the `allowRefs` allowlist when present.
+- `allowStep(policy, step)` — `Promise<void>`; throws AgentDeniedError;
+  `denyRefs` wins, then the `allowRefs` allowlist when present.
 - `mcpAddCommand(app, bin)` — builds `fx mcp add <app> -- <bin> mcp`.
 - `agentNameFor(block)` — the block name; the MCP identity.
 
@@ -100,6 +100,24 @@ its comments, not in the `bun test` gate.
   `serialize`/`parse`). `cast.framesFromChunks` re-folds raw chunks
   through a line buffer, so frame players play stdio casts too:
   `recplay play` accepts v2 frames and v1 stdio chunks interchangeably.
+
+## `src/mcp/server.ts` + `src/mcp/session.ts` — SDK-native MCP server
+
+- Stdio JSONL JSON-RPC 2.0 — the same framing `fx` consumes. No `tui`
+  dependency: `serveMcp(handlers, { name })` turns any session into an
+  MCP server `fx mcp add` can register.
+- Covered: `initialize` version negotiation (2025-11-25 down to
+  2024-11-05), `notifications/initialized`, `ping`, `tools/list`,
+  `tools/call` (`snapshot` + `act` with JSON schemas), standard
+  JSON-RPC errors, batch arrays. Unknown notifications are ignored.
+- `createBlockSession(registry, { policy? })` — live states seeded from
+  `initialState`; `snapshot` redacts secrets; `act` checks the allow
+  policy then runs the block's own `reduce`. Non-interactive blocks,
+  unknown blocks, and denied steps return `isError` results, not
+  protocol errors.
+- `examples/mcp-serve.ts` — registers the counter block and serves it:
+  `node examples/mcp-serve.ts`, or
+  `fx mcp add blocks -- node examples/mcp-serve.ts`.
 - `isPlaybackStopKey(chunk)` — playback stop classifier: real keypresses
   (and Ctrl+C) stop, terminal replies to replayed queries (CPR, DA,
   XTGETTCAP/DCS, OSC answers, all ESC-led) are ignored. Without it,
@@ -107,6 +125,31 @@ its comments, not in the `bun test` gate.
   the first replayed device query.
 - `examples/session-demo.ts` — scripted tour of the whole recorder (drive,
   save, verify, tamper-reject, frames, key decoding). No TTY needed.
+
+## `examples/mcp-counter.ts` — MCP counter demo (SDK + tui transport)
+
+- Demonstrates the SDK-first agent pattern with a real `snapshot/act` MCP flow.
+- SDK pieces used: `BlockDef`, `createRegistry`, `agentNameFor`, `deployBlock`.
+- Transport/runtime: `tui` `runApp` + `agentServer` (exposes `<app> mcp` for `fx`).
+- Actions are exposed through the TUI listbox (`actions`): `increment`, `decrement`, `reset`.
+
+```bash
+# run locally (Node 24+)
+node examples/mcp-counter.ts
+
+# build binary
+npx scriptc build examples/mcp-counter.ts -o dist/apps/mcp-counter
+
+# register in fx (inside fx session, use absolute path)
+/mcp add mcp-counter -- /ABS/PATH/to/dist/apps/mcp-counter mcp
+```
+
+Example `fx` prompts:
+
+```text
+Use mcp-counter snapshot.
+Use mcp-counter act with ref "actions" action "select" args ["increment"], then snapshot.
+```
 
 ## `src/replay/cast.ts` — scripted frame casts
 

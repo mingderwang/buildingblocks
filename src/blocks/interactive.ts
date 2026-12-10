@@ -23,13 +23,20 @@ export interface InteractiveBlock<S> extends BlockDef<S> {
   readonly reduce: (state: S, input: BlockInput) => S;
 }
 
-/** Type guard for blocks that implement the `InteractiveBlock` reducer contract. */
+/**
+ * Type guard for blocks that implement the `InteractiveBlock` reducer contract.
+ *
+ * Reads `reduce` through `Reflect.get`, never through `as` or a wider
+ * parameter type: any layout-changing view of a registry-returned block
+ * materializes a copy natively (scriptc SC6001) built from the source
+ * layout, which drops `reduce` — unknown to `BlockDef` — while Node keeps
+ * aliasing, so the guard lied under native builds. `Reflect.get` converts
+ * nothing and behaves identically in both runtimes.
+ */
 export const isInteractiveBlock = <S>(
   block: BlockDef<S>,
-): block is InteractiveBlock<S> => {
-  const candidate = block as Partial<InteractiveBlock<S>>;
-  return typeof candidate.reduce === "function";
-};
+): block is InteractiveBlock<S> =>
+  typeof Reflect.get(block, "reduce") === "function";
 
 const ESC = 27;
 

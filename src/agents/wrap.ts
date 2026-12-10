@@ -1,18 +1,26 @@
-import { Effect, Schema } from "effect";
 import { AgentVisibility, type AllowPolicy, type BlockDef, type BlockStep } from "../blocks/types.ts";
 
 /** Raised when an agent action is blocked by an allow/deny policy. */
-export class AgentDeniedError extends Schema.TaggedError<AgentDeniedError>()(
-  "AgentDeniedError",
-  { ref: Schema.String, reason: Schema.String },
-) {}
+export class AgentDeniedError extends Error {
+  readonly _tag = "AgentDeniedError";
+  constructor(
+    readonly ref: string,
+    readonly reason: string,
+  ) {
+    super(`${ref} (${reason})`);
+  }
+}
 
 /**
  * Renders agent-safe lines for a block state.
  * Hidden blocks return no lines; secret blocks return redacted placeholders.
+ *
+ * Takes the whole block: every caller already holds a full `BlockDef`, and
+ * accepting a narrower pick would force a layout-converting narrowing at
+ * each call (scriptc SC6001) for zero benefit.
  */
 export const redactLines = <S>(
-  block: Pick<BlockDef<S>, "toLines" | "visibility">,
+  block: BlockDef<S>,
   state: S,
 ): readonly string[] => {
   const visibility = block.visibility ?? AgentVisibility.Default;
@@ -22,18 +30,17 @@ export const redactLines = <S>(
   return lines;
 };
 
-/** Validates a block step against an allow/deny policy. */
-export const allowStep = (
+/** Validates a block step against an allow/deny policy; throws AgentDeniedError. */
+export const allowStep = async (
   policy: AllowPolicy,
   step: BlockStep,
-): Effect.Effect<void, AgentDeniedError> => {
+): Promise<void> => {
   if (policy.denyRefs?.includes(step.ref) === true) {
-    return Effect.fail(new AgentDeniedError({ ref: step.ref, reason: "denied by policy" }));
+    throw new AgentDeniedError(step.ref, "denied by policy");
   }
   if (policy.allowRefs !== undefined && !policy.allowRefs.includes(step.ref)) {
-    return Effect.fail(new AgentDeniedError({ ref: step.ref, reason: "not in allow list" }));
+    throw new AgentDeniedError(step.ref, "not in allow list");
   }
-  return Effect.void;
 };
 
 /** Builds an `fx mcp add` command for a deployed agent binary. Pure string builder. */

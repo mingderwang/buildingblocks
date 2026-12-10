@@ -8,14 +8,15 @@ Small, agent-first SDK. Blocks are pure data with deterministic rendering, so ag
 2. Blocks are addressable by name through a registry.
 3. Agents can snapshot/act on peers through a small typed interface (timeout + retry).
 4. Deploy plans are pure command builders (no spawning, no side effects).
-5. Minimal surface: `effect` + `tui` + `node-pty` (recording only).
+5. Minimal surface: `tui` + `node-pty` (recording only). No `effect`:
+   fallible operations are `async` functions throwing tagged errors.
 
 ## Structure
 
 ```text
 src/
   blocks/types.ts        # BlockDef, visibility, step/policy types
-  blocks/registry.ts     # in-memory registry (Effect, typed errors)
+  blocks/registry.ts     # in-memory registry (async, tagged thrown errors)
   blocks/term.ts         # TermBlock: stdin/stdout/stderr as ingestible sources
   blocks/interactive.ts  # InteractiveBlock: BlockDef + pure reducer, key decoder
   agents/wrap.ts         # redaction + allow policy + command helpers
@@ -28,6 +29,7 @@ src/
 examples/
   cli.ts                 # console block demo (Bun)
   fx-ticker.ts           # fx ask driving live TUI data (needs tui + Node 24+)
+  mcp-counter.ts         # SDK-first MCP counter demo (snapshot/act via tui agent transport)
   recplay.ts             # scripted cast record/play (Bun alone)
   termcast.ts            # pty record/play/status (needs node-pty, run under node)
   term-demo.ts           # scripted term-features tour (Bun alone)
@@ -49,6 +51,10 @@ examples/
 - `InteractiveBlock`: `BlockDef` plus a pure `reduce(state, input)`.
   `driveSession` records any input source once; `verifyReplay` re-folds
   the log to prove determinism.
+- SDK-native MCP server (`src/mcp/`): stdio JSONL `snapshot`/`act`
+  tools over live block sessions — the same protocol `fx` consumes.
+  `tui/agent` remains the path for component-level driving; MCP drives
+  block-level input.
 - Recording truth: OSC title banner (re-emitted every 5s) is the hint;
   `dist/casts/.recording.json` + PID-liveness `queryStatus` is the
   ground truth no terminal overwrite can fake.

@@ -8,7 +8,6 @@
  *   bun examples/cli.ts reset
  *   bun examples/cli.ts plan
  */
-import { Effect } from "effect";
 import { createRegistry, deployBlock, redactLines } from "../src/index.ts";
 import { counterBlock, decrement, increment, reset, type CounterState } from "./counter-block.ts";
 
@@ -45,7 +44,7 @@ const main = async (): Promise<void> => {
   const state: CounterState = { count };
 
   const registry = createRegistry();
-  await Effect.runPromise(registry.register(counterBlock));
+  await registry.register(counterBlock);
 
   switch (command) {
     case "render": {
@@ -67,7 +66,7 @@ const main = async (): Promise<void> => {
       return;
     }
     case "plan": {
-      const names = await Effect.runPromise(registry.list());
+      const names = await registry.list();
       const plan = deployBlock(counterBlock, { entry: "examples/cli.ts" });
       console.log(`blocks: ${names.join(", ")}`);
       console.log(`run: ${plan.runCommand}`);

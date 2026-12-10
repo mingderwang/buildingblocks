@@ -28,7 +28,7 @@ interface CounterState {
   readonly count: number;
 }
 
-const counterBlock: InteractiveBlock<CounterState> = {
+export const counterBlock: InteractiveBlock<CounterState> = {
   name: "counter",
   initialState: { count: 0 },
   toLines: (s) => [

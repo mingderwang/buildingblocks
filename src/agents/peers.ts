@@ -1,4 +1,3 @@
-import { Effect, Schema } from "effect";
 import type { BlockStep } from "../blocks/types.ts";
 
 /** Snapshot payload returned by a peer agent. */
@@ -23,35 +22,51 @@ export interface Peer {
 }
 
 /** Typed error for peer call failures (timeout/transport/remote). */
-export class PeerError extends Schema.TaggedError<PeerError>()("PeerError", {
-  peer: Schema.String,
-  reason: Schema.String,
-}) {}
+export class PeerError extends Error {
+  readonly _tag = "PeerError";
+  constructor(
+    readonly peer: string,
+    readonly reason: string,
+  ) {
+    super(`${peer} (${reason})`);
+  }
+}
 
-const withTimeout = <A>(promise: () => Promise<A>, ms: number, peer: string) =>
-  Effect.tryPromise({
-    try: () =>
-      Promise.race([
-        promise(),
-        new Promise<A>((_, reject) => {
-          setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
-        }),
-      ]),
-    catch: (cause) =>
-      new PeerError({
-        peer,
-        reason: cause instanceof Error ? cause.message : String(cause),
+const withTimeout = async <A>(
+  promise: () => Promise<A>,
+  ms: number,
+  peer: string,
+): Promise<A> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise(),
+      new Promise<A>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
       }),
-  });
+    ]);
+  } catch (cause: unknown) {
+    throw new PeerError(
+      peer,
+      cause instanceof Error ? cause.message : String(cause),
+    );
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+};
+
+/** Runs once, then retries exactly once on failure. */
+const withOneRetry = <A>(run: () => Promise<A>): Promise<A> =>
+  run().catch(() => run());
 
 /** Snapshots a peer agent with a bounded timeout. Retries once on failure. */
 export const snapshotPeer = (
   peerName: string,
   peer: Peer,
   opts?: { readonly timeoutMs?: number },
-): Effect.Effect<PeerSnapshot, PeerError> => {
+): Promise<PeerSnapshot> => {
   const timeoutMs = opts?.timeoutMs ?? 5000;
-  return Effect.retry(withTimeout(() => peer.snapshot(), timeoutMs, peerName), { times: 1 });
+  return withOneRetry(() => withTimeout(() => peer.snapshot(), timeoutMs, peerName));
 };
 
 /** Applies action steps to a peer agent with a bounded timeout. Retries once on failure. */
@@ -60,7 +75,7 @@ export const actOnPeer = (
   peer: Peer,
   steps: readonly BlockStep[],
   opts?: { readonly timeoutMs?: number },
-): Effect.Effect<PeerActResult, PeerError> => {
+): Promise<PeerActResult> => {
   const timeoutMs = opts?.timeoutMs ?? 5000;
-  return Effect.retry(withTimeout(() => peer.act(steps), timeoutMs, peerName), { times: 1 });
+  return withOneRetry(() => withTimeout(() => peer.act(steps), timeoutMs, peerName));
 };

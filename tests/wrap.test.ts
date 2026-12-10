@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
 import { AgentVisibility, type BlockDef } from "../src/blocks/types.ts";
 import { AgentDeniedError, allowStep, mcpAddCommand, redactLines } from "../src/agents/wrap.ts";
 
@@ -34,15 +33,13 @@ describe("wrap", () => {
   });
 
   test("allowStep denies denied refs and non-allowlisted refs", async () => {
-    await Effect.runPromise(allowStep({ allowRefs: ["Search"] }, { ref: "Search", action: "type" }));
-    const denied = await Effect.runPromise(
-      Effect.flip(allowStep({ denyRefs: ["dialog"] }, { ref: "dialog", action: "click" })),
-    );
-    expect(denied).toBeInstanceOf(AgentDeniedError);
-    const missing = await Effect.runPromise(
-      Effect.flip(allowStep({ allowRefs: ["Search"] }, { ref: "Other", action: "type" })),
-    );
-    expect(missing).toBeInstanceOf(AgentDeniedError);
+    await allowStep({ allowRefs: ["Search"] }, { ref: "Search", action: "type" });
+    await expect(
+      allowStep({ denyRefs: ["dialog"] }, { ref: "dialog", action: "click" }),
+    ).rejects.toBeInstanceOf(AgentDeniedError);
+    await expect(
+      allowStep({ allowRefs: ["Search"] }, { ref: "Other", action: "type" }),
+    ).rejects.toBeInstanceOf(AgentDeniedError);
   });
 
   test("mcp command shape", () => {

@@ -34,7 +34,7 @@ Use the following technologies as the default stack.
 | Backend | Elysia |
 | Database | Turso (libSQL / SQLite) |
 | ORM | Drizzle ORM |
-| Application architecture | Effect |
+| Application architecture | Plain async/await + tagged errors (Effect removed, see §7) |
 | Ethereum | viem |
 | Terminal applications | Vercel TUI SDK (`tui`) |
 | Hosting | Vercel |
@@ -259,66 +259,53 @@ Never commit credentials.
 
 Never expose database tokens to browser code.
 
-## 7. Effect: Application Reliability
+## 7. Effect: Removed From This SDK
 
-Use Effect for operations where typed errors, resource management, concurrency or dependency injection provide real value.
+Effect was evaluated and removed from this repository. Its runtime loads
+through a Node island, which scriptc cannot compile cleanly (SC8001), and
+nothing in this SDK — an in-memory registry, pure policy checks,
+single-retry peer calls — needs Layers, resources, or structured
+concurrency to justify that cost.
 
-Documentation:
+Replacement convention (mandatory for this repository):
 
-https://effect.website/
-
-Effect should improve reliability, not make simple code unnecessarily complicated.
-
-### Preferred practices
-
-1. Use `Effect.gen` for readable sequential workflows.
-2. Use tagged errors for expected application failures.
-3. Use `Effect.try` or `Effect.tryPromise` at appropriate exception boundaries.
-4. Use `Layer` for meaningful shared dependencies.
-5. Use `Schema` for structured validation when appropriate.
-6. Use structured concurrency.
-7. Use timeouts for external operations.
-8. Use retries only for transient and retryable errors.
-9. Avoid unbounded concurrency.
-10. Preserve error information when mapping errors.
+1. Fallible operations are `async` functions returning `Promise`.
+2. Expected failures throw tagged `Error` subclasses: a readonly `_tag`
+   string plus typed fields (for example `UnknownBlockError`).
+3. Timeouts use `Promise.race` with `clearTimeout`; retries are small
+   explicit loops, used only for transient and retryable errors.
+4. Do not reintroduce the `effect` dependency to wrap these paths.
+5. Never narrow or widen a block value with `as` on a scriptc-compiled
+   path: the conversion materializes a copy that drops fields the source
+   type does not declare, while Node keeps aliasing. Read undeclared
+   fields with `Reflect.get` (see `isInteractiveBlock`).
 
 Example:
 
 ```ts
-import { Effect, Schema } from "effect";
+export class UserNotFoundError extends Error {
+  readonly _tag = "UserNotFoundError";
+  constructor(readonly userId: string) {
+    super(`UserNotFoundError: ${userId}`);
+  }
+}
 
-class UserNotFoundError extends Schema.TaggedError<UserNotFoundError>()(
-  "UserNotFoundError",
-  {
-    userId: Schema.String,
-  },
-) {}
+const findUser = async (id: string): Promise<{ id: string }> => {
+  if (!id) {
+    throw new UserNotFoundError(id);
+  }
 
-const findUser = (id: string) =>
-  Effect.gen(function* () {
-    if (!id) {
-      return yield* new UserNotFoundError({
-        userId: id,
-      });
-    }
-
-    return { id };
-  });
+  return { id };
+};
 ```
 
 ### Architecture boundary
 
-Use Effect for business workflows and complex service operations.
-
-Do not force every Elysia route, simple database query or utility function into an Effect abstraction.
-
-Integrate Effect with Elysia at clear boundaries.
-
-Do not mix `Promise`, `Effect` and exception-based error handling randomly.
-
-Define a consistent error-handling convention for each application.
-
-Prefer the installed Effect major version and its matching official documentation. Do not copy examples from another major version without checking compatibility.
+Keep fallible application logic in plain `async` functions with tagged
+thrown errors. Do not mix `Promise` and exception-based error handling
+randomly: throwing tagged errors from `async` functions is the single
+convention. Preserve error information (including `_tag`) when mapping
+errors, because the MCP server formats responses from it.
 
 ## 8. Ethereum: viem Only
 

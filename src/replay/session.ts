@@ -70,8 +70,11 @@ export interface ReplayVerdict<S> {
 /** Replays the log through the same block and compares final states. */
 export const verifyReplay = <S>(
   block: InteractiveBlock<S>,
-  logged: { readonly finalState: S; readonly inputs: readonly { readonly input: BlockInput }[] },
+  logged: { readonly finalState: S; readonly inputs: readonly RecordedInput[] },
 ): ReplayVerdict<S> => {
+  // Takes the recorded entries at their own type: converting them to a
+  // narrower layout would copy under scriptc while Node would alias
+  // (SC6001). Timing rides along and is ignored by the fold.
   const finalState = replaySession(
     block,
     logged.inputs.map((entry) => entry.input),

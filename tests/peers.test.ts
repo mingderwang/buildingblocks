@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
 import { PeerError, actOnPeer, snapshotPeer, type Peer } from "../src/agents/peers.ts";
 
 const okPeer: Peer = {
@@ -14,17 +13,16 @@ const hangingPeer: Peer = {
 
 describe("peers", () => {
   test("snapshot + act round-trip", async () => {
-    const snap = await Effect.runPromise(snapshotPeer("counter", okPeer));
+    const snap = await snapshotPeer("counter", okPeer);
     expect(snap.lines).toEqual(["Count: 0"]);
-    const result = await Effect.runPromise(
-      actOnPeer("counter", okPeer, [{ ref: "Counter", action: "increment" }]),
-    );
+    const result = await actOnPeer("counter", okPeer, [{ ref: "Counter", action: "increment" }]);
     expect(result.changed).toBe(true);
   });
 
   test("timeout maps to typed PeerError", async () => {
-    const err = await Effect.runPromise(
-      Effect.flip(snapshotPeer("slow", hangingPeer, { timeoutMs: 10 })),
+    const err = await snapshotPeer("slow", hangingPeer, { timeoutMs: 10 }).then(
+      () => null,
+      (cause: unknown) => cause,
     );
     expect(err).toBeInstanceOf(PeerError);
     expect((err as PeerError).peer).toBe("slow");

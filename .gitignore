@@ -8,3 +8,7 @@ dist/
 # Cast recordings
 *.cast
 dist/casts/
+
+# scriptc build artifacts
+.scriptc/
+examples/.scriptc/
